@@ -1,0 +1,24 @@
+# Production override for Linux VPS (e.g. Hetzner) behind TLS termination / Certbot
+services:
+  backend:
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--workers",
+        "4",
+        "--proxy-headers",
+        "--forwarded-allow-ips=172.16.0.0/12,10.0.0.0/8"
+      ]
+
+  nginx:
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro

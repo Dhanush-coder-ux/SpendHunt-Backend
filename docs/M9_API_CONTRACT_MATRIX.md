@@ -1,0 +1,29 @@
+# FinPilot AI — Milestone 9 API Contract Matrix
+
+Verified directly against FastAPI router definitions (`app/api/v1/router.py` & module routers) on base prefix `/api/v1`.
+
+## Global Conventions
+- **Success Envelope:** `{"success": true, "data": <T>, "message": <str|null>, "request_id": <str|null>}`
+- **Paginated Envelope:** `{"success": true, "data": [<T>], "meta": {"page", "page_size", "total_items", "total_pages"}, "request_id": <str|null>}`
+- **Error Envelope:** `{"success": false, "error": {"code": <str>, "message": <str>, "details": <any>, "request_id": <str|null>, "timestamp": <iso8601>}}`
+- **Auth Header:** `Authorization: Bearer <access_token>` (except `/auth/{register,login,refresh,verify-email,resend-verification,forgot-password,reset-password}` and `/health/*`).
+- **Mutation Idempotency:** Pass `Idempotency-Key: <uuid>` on non-idempotent POST financial mutations (`transactions`, `transfers`, `contributions`, `loan payments`, `ai/chat`).
+
+## Verified Endpoint Inventory
+
+| Domain | Endpoints Verified in FastAPI | Notes & Gaps |
+| :--- | :--- | :--- |
+| **M2 Auth** (`/auth`) | `POST /register`, `POST /login`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `POST /verify-email`, `POST /resend-verification`, `POST /forgot-password`, `POST /reset-password`, `POST /change-password`, `GET /me` | `/login` & `/register` return `{"user": {...}, "tokens": {"access_token", "refresh_token", "token_type", "expires_in"}}` |
+| **M2 Users** (`/users`) | `GET/PATCH /profile`, `GET/PATCH /preferences`, `GET /sessions`, `DELETE /sessions/{session_id}` | Password NEVER stored locally; sessions list supports device revocation |
+| **M3 Accounts & Categories** | `GET/POST /accounts`, `GET/PATCH/DELETE /accounts/{id}`, `GET /accounts/{id}/{balance,transactions}`; `GET/POST/PATCH/DELETE /categories*` | `DELETE /accounts/{id}` archives non-zero or removes per M3 rules |
+| **M3 Transactions & Transfers** | `GET/POST /transactions`, `POST /transactions/transfer`, `GET /transactions/{summary,categories,statistics}`, `GET/PATCH/DELETE /transactions/{id}` | `DELETE` reverses posted transaction; balances always come from backend |
+| **M4 Budgets** (`/budgets`) | `GET/POST /budgets`, `GET /budgets/overview`, `GET/PATCH/DELETE /budgets/{id}`, `GET /budgets/{id}/{analytics,transactions}`, `POST/PATCH/DELETE /budgets/{id}/categories*` | `BudgetResponse` uses `total_amount`, `spending_percentage`, `is_threshold_breached` |
+| **M4 Savings** (`/savings`) | `GET /savings/overview`, `GET/POST /savings/goals`, `GET/PATCH/DELETE /savings/goals/{id}`, `POST/GET /savings/goals/{id}/contributions`, `GET /savings/goals/{id}/progress` | Contributions support `execute_account_transfer` with source/dest accounts |
+| **M4 Investments** (`/investments`) | `GET /investments/{portfolio,allocation,performance}`, `GET/POST /investments`, `GET/PATCH/DELETE /investments/{id}`, `GET/POST /investments/{id}/{transactions,valuations}` | Explicit distinction between cost basis, unrealized P&L, and non-guaranteed returns |
+| **M4 Loans** (`/loans`) | `GET /loans/overview`, `POST /loans/calculate-emi`, `GET/POST /loans`, `GET/PATCH/DELETE /loans/{id}`, `GET /loans/{id}/schedule`, `GET/POST /loans/{id}/payments` | `principal_amount`, `outstanding_principal`, `emi_amount`, `progress_percentage` |
+| **M4 Subscriptions** (`/subscriptions`) | `GET /subscriptions/{overview,upcoming}`, `GET/POST /subscriptions`, `GET/PATCH/DELETE /subscriptions/{id}`, `POST /subscriptions/{id}/{pause,resume,cancel}` | `monthly_recurring_total`, `yearly_recurring_total`, `upcoming_30d_total` |
+| **M4/M7/M8 Notifications** (`/notifications`) | `GET /notifications` (`unread_only`), `PATCH /notifications/{id}/read`, `POST /notifications/read-all` | **Note:** Backend exposes no `DELETE /notifications` clear-all endpoint; Flutter marks all read instead |
+| **M5 Analytics & Reports** | `GET /analytics/{overview,income,expenses,cashflow,cashflow/history,cashflow/upcoming,net-worth,net-worth/history,net-worth/breakdown,spending,spending/trends,spending/categories,spending/merchants,spending/anomalies,financial-health,financial-health/history,forecast,forecast/expenses,forecast/savings}`, `POST /analytics/forecast/scenario`, `POST/GET /reports`, `GET /reports/{id}`, `GET /reports/{id}/download` | `/reports` returns `202 Accepted`; poll `/reports/{id}` until `completed` before `/download` |
+| **M6 AI Assistant** (`/ai`) | `POST /ai/chat`, `POST /ai/chat/stream` (SSE: `metadata`, `agent_routed`, `delta`, `done`, `error`), `GET/POST /ai/conversations`, `GET/PATCH/DELETE /ai/conversations/{id}`, `GET /ai/conversations/{id}/messages`, `POST /ai/actions/{id}/{approve,reject}` | `done` SSE event contains complete `AIChatResponse` JSON including `proposed_action` and `citations` |
+| **M7 Documents & RAG** | `POST /documents/upload` (`multipart/form-data` `file` + `document_type` + `?process_sync`), `GET /documents`, `GET/DELETE /documents/{id}`, `GET /documents/{id}/{status,extraction,extracted-data}`, `POST /documents/{id}/{ocr,extract,reprocess,review,propose-transaction}`, `POST /rag/{search,ask}`, `GET /rag/{sources,citations/{trace_id},jobs/{job_id}}` | Receipt flow strictly goes upload -> OCR/extract -> review -> propose-transaction -> M6 `/ai/actions/{id}/approve` |
+| **M8 Recommendations, Simulations & Action Plans** | `GET /recommendations/{overview,active,history,preferences,{id}}`, `POST /recommendations/{generate,{id}/feedback,{id}/accept,{id}/dismiss}`, `PATCH /recommendations/preferences`, `POST/GET /financial-simulations`, `GET/DELETE /financial-simulations/{id}`, `POST/GET /action-plans`, `GET/PATCH /action-plans/{id}`, `POST /action-plans/{id}/items`, `PATCH/DELETE /action-plans/{id}/items/{item_id}` | Notice action plan deletion is not exposed on `/action-plans/{id}` (`PATCH status=archived` instead) |
